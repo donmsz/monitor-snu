@@ -1,0 +1,40 @@
+name: rytm-snu
+x-common: &common
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+services:
+  sen:
+    <<: *common
+    build: {context: ., target: web}
+    mem_limit: 64m
+    # Inny port: PORT=9000 docker compose up -d
+    ports: ["${PORT:-8091}:8080"]
+    networks: [default, dane]
+    depends_on: [sen-api]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2m
+      timeout: 5s
+      start_period: 10s
+  sen-api:
+    <<: *common
+    build: {context: ., target: api}
+    init: true
+    mem_limit: 128m
+    environment: {DATA_DIR: /data}
+    # Dziennik i kopie. Katalog musi należeć do użytkownika o uid 1000.
+    volumes: ["./data:/data"]
+    networks: [dane]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/state"]
+      interval: 2m
+      timeout: 5s
+      start_period: 10s
+networks:
+  # Bez dostępu do internetu; sięga tu tylko usługa sen.
+  dane:
+    internal: true
